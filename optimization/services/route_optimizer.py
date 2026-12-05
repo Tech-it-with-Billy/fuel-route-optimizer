@@ -1,15 +1,16 @@
+from decimal import Decimal
 from pyproj import CRS, Transformer
 from routing.services.directions import get_route
 from routing.services.station_filter import find_stations_near_route
 from routing.services.route_measurements import get_station_route_positions
 from stations.services.pricing import get_station_prices
 from optimization.services.fuel_optimizer import (
-    get_one_stop_candidates,
-    build_stop_result,
     TANK_CAPACITY_GALLONS,
-    RESERVE_GALLONS,
     FUEL_EFFICIENCY_MPG,
+    calculate_fuel_needed,
+    calculate_refuel_cost,
 )
+
 
 def optimize_route(start, destination):
     route_data = get_route(start, destination)
@@ -18,16 +19,6 @@ def optimize_route(start, destination):
         route_data['features'][0]['properties']['summary']['distance']
         / 1609.344
     )
-
-    if distance_miles <= (
-        TANK_CAPACITY_GALLONS - RESERVE_GALLONS
-    ) * FUEL_EFFICIENCY_MPG:
-        return {
-            'route': route_data,
-            'distance_miles': round(distance_miles, 2),
-            'fuel_stops': [],
-            'total_refuelling_cost': 0,
-        }
 
     stations = find_stations_near_route(route_data)
     station_prices = get_station_prices(stations)
@@ -40,7 +31,6 @@ def optimize_route(start, destination):
         f'+proj=aeqd +lat_0={latitude} +lon_0={longitude} '
         '+datum=WGS84 +units=m +no_defs'
     )
-
     transformer = Transformer.from_crs(
         'EPSG:4326', projection, always_xy=True
     )
@@ -53,46 +43,70 @@ def optimize_route(start, destination):
         {
             'station': station,
             'route_miles': positions[station.id]['route_miles'],
-            'offset_miles': positions[station.id]['offset_miles'],
             'price': station_prices[station.id],
         }
         for station in stations
         if station.id in positions and station.id in station_prices
     ]
 
-    candidates = get_one_stop_candidates(
-        station_options, distance_miles
-    )
+    current_position = 0
+    current_fuel = TANK_CAPACITY_GALLONS
+    fuel_stops = []
+    total_cost = Decimal('0')
 
-    candidates = [
-        option for option in candidates
-        if distance_miles - option['route_miles']
-        <= (TANK_CAPACITY_GALLONS - RESERVE_GALLONS)
-        * FUEL_EFFICIENCY_MPG
-    ]
+    while distance_miles - current_position > (
+        current_fuel * FUEL_EFFICIENCY_MPG
+    ):
+        reachable = [
+            option for option in station_options
+            if current_position < option['route_miles']
+            <= current_position + current_fuel * FUEL_EFFICIENCY_MPG
+            and option['route_miles'] < distance_miles
+        ]
 
-    if not candidates:
-        raise ValueError('No feasible one-stop fuel plan found')
+        if not reachable:
+            raise ValueError('No reachable fuel station found')
 
-    selected = candidates[0]
+        selected = max(
+            reachable,
+            key=lambda option: option['route_miles'],
+        )
 
-    distance_to_stop = selected['route_miles']
-    distance_remaining = distance_miles - distance_to_stop
+        distance_to_stop = selected['route_miles'] - current_position
+        fuel_at_stop = current_fuel - calculate_fuel_needed(
+            distance_to_stop
+        )
+        gallons_to_purchase = TANK_CAPACITY_GALLONS - fuel_at_stop
 
-    fuel_at_stop = (
-        TANK_CAPACITY_GALLONS
-        - distance_to_stop / FUEL_EFFICIENCY_MPG
-    )
+        estimated_cost = calculate_refuel_cost(
+            gallons_to_purchase,
+            selected['price'],
+        ).quantize(Decimal('0.01'))
 
-    stop_result = build_stop_result(
-        selected,
-        fuel_at_stop,
-        distance_remaining,
-    )
+        fuel_stops.append({
+            'station_id': selected['station'].id,
+            'station_name': selected['station'].name,
+            'city': selected['station'].city,
+            'state': selected['station'].state,
+            'route_miles': round(selected['route_miles'], 2),
+            'price_per_gallon': selected['price'],
+            'fuel_before_purchase': round(fuel_at_stop, 2),
+            'gallons_to_purchase': round(gallons_to_purchase, 2),
+            'estimated_cost': estimated_cost,
+        })
+
+        total_cost += estimated_cost
+        current_position = selected['route_miles']
+        current_fuel = TANK_CAPACITY_GALLONS
+
+        station_options = [
+            option for option in station_options
+            if option['route_miles'] > current_position
+        ]
 
     return {
         'route': route_data,
         'distance_miles': round(distance_miles, 2),
-        'fuel_stops': [stop_result],
-        'total_refuelling_cost': stop_result['estimated_cost'],
+        'fuel_stops': fuel_stops,
+        'total_refuelling_cost': total_cost.quantize(Decimal('0.01')),
     }

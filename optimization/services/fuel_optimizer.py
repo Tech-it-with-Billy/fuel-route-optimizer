@@ -3,7 +3,6 @@ from decimal import Decimal
 MAX_RANGE_MILES = 500
 FUEL_EFFICIENCY_MPG = 10
 TANK_CAPACITY_GALLONS = MAX_RANGE_MILES / FUEL_EFFICIENCY_MPG
-RESERVE_GALLONS = 5
 
 def calculate_fuel_needed(distance_miles):
     return distance_miles / FUEL_EFFICIENCY_MPG
@@ -91,31 +90,21 @@ def get_one_stop_candidates(station_options, destination_miles):
         key=lambda option: option['price']
     )
 
-def calculate_purchase_with_reserve(
-    current_fuel,
-    distance_miles,
-    reserve_gallons=RESERVE_GALLONS,
-):
-    if not 0 <= current_fuel <= TANK_CAPACITY_GALLONS:
-        raise ValueError('Invalid current fuel level')
-    if distance_miles < 0 or reserve_gallons < 0:
-        raise ValueError('Distance and reserve cannot be negative')
-    required_fuel = (
-        calculate_fuel_needed(distance_miles) + reserve_gallons
-    )
-    if required_fuel > TANK_CAPACITY_GALLONS:
-        raise ValueError('Destination and reserve exceed tank capacity')
-    return max(0, required_fuel - current_fuel)
 
 def build_stop_result(option, fuel_at_stop, distance_remaining):
-    gallons_to_purchase = calculate_purchase_with_reserve(
+    gallons_to_purchase = calculate_minimum_fuel_purchase(
         fuel_at_stop,
         distance_remaining,
     )
-
     estimated_cost = calculate_refuel_cost(
         gallons_to_purchase,
         option['price'],
+    )
+
+    fuel_on_arrival = (
+        fuel_at_stop
+        + gallons_to_purchase
+        - calculate_fuel_needed(distance_remaining)
     )
 
     return {
@@ -127,11 +116,6 @@ def build_stop_result(option, fuel_at_stop, distance_remaining):
         'price_per_gallon': option['price'],
         'fuel_before_purchase': round(fuel_at_stop, 2),
         'gallons_to_purchase': round(gallons_to_purchase, 2),
-        'fuel_on_arrival': round(
-            fuel_at_stop + gallons_to_purchase
-            - calculate_fuel_needed(distance_remaining),
-            2,
-        ),
+        'fuel_on_arrival': round(fuel_on_arrival, 2),
         'estimated_cost': estimated_cost.quantize(Decimal('0.01')),
     }
-
