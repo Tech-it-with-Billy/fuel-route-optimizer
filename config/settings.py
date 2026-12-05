@@ -17,7 +17,7 @@ from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
+load_dotenv(BASE_DIR / '.env')
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -29,6 +29,8 @@ SECRET_KEY = 'django-insecure-#1!3tto@2$z3cny@qr%k&-mlp%q9oo-3d5h^mmqv7gxs8gkq1u
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
 LOCATIONIQ_API_KEY = os.getenv('LOCATIONIQ_API_KEY')
+
+OPENROUTESERVICE_API_KEY = os.getenv('OPENROUTESERVICE_API_KEY')
 
 ALLOWED_HOSTS = []
 

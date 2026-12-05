@@ -3,7 +3,6 @@ from django.core.management.base import BaseCommand, CommandError
 import hashlib
 from decimal import Decimal, InvalidOperation
 from django.db import transaction
-
 from stations.models import FuelStation, FuelPrice
 
 class Command(BaseCommand):
@@ -13,7 +12,6 @@ class Command(BaseCommand):
     def normalize_text(value):
         """Remove whitespaces."""
         return ' '.join(value.strip().split())
-    
     
     @staticmethod
     def get_or_create_station(station_data):
@@ -34,7 +32,6 @@ class Command(BaseCommand):
             state=station_data['state'],
         )
         return station, True
-    
     
     @staticmethod
     def create_price(station, price_data, row_hash):
@@ -62,7 +59,7 @@ class Command(BaseCommand):
                 raise ValueError('Retail price must be a positive finite number.')
 
             name = cls.normalize_text(row['Truckstop Name'])
-            address = cls.normalize_text(row['Address'])
+            address = cls.normalize_text(row['Address']) 
             city = cls.normalize_text(row['City'])
             state = cls.normalize_text(row['State']).upper()
 
