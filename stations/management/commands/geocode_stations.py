@@ -4,11 +4,6 @@ from django.db.models import Q
 from stations.models import FuelStation
 from stations.services.geocoding import geocode_address
 
-CANADIAN_PROVINCES = {
-    'AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT',
-    'NU', 'ON', 'PE', 'QC', 'SK', 'YT',
-}
-
 class Command(BaseCommand):
     help = 'Geocode fuel stations using LocationIQ'
     def handle(self, *args, **options):
@@ -19,45 +14,37 @@ class Command(BaseCommand):
         processed = 0
         succeeded = 0
         failed = 0
-        seen = set()
 
         for station in stations.iterator():
-            country = (
-                'Canada' if station.state in CANADIAN_PROVINCES
-                else 'United States'
-            )
-            address = (
-                f'{station.address}, {station.city}, '
-                f'{station.state}, {country}'
-            )
-            if address in seen:
-                continue
             if processed >= 5000:
                 break
-
-            seen.add(address)
             processed += 1
-
             try:
-                coordinates = geocode_address(address)
+                coordinates = geocode_address(station)
+
                 if coordinates is None:
                     failed += 1
-                    self.stdout.write(f'Not found: {address}')
+                    self.stdout.write(
+                        f'Rejected: {station.name}, '
+                        f'{station.city}, {station.state}'
+                    )
                     continue
                 latitude, longitude = coordinates
-                FuelStation.objects.filter(
-                    address=station.address,
-                    city=station.city,
-                    state=station.state,
-                ).update(
+
+                FuelStation.objects.filter(pk=station.pk).update(
                     latitude=latitude,
                     longitude=longitude,
                 )
                 succeeded += 1
             except Exception as error:
                 failed += 1
-                self.stderr.write(f'Failed: {address} - {error}')
-            time.sleep(0.55)
+                self.stderr.write(
+                    f'Failed: {station.name}, {station.city}, '
+                    f'{station.state} - {error}'
+                )
+
+            finally:
+                time.sleep(0.55)
 
         self.stdout.write(
             self.style.SUCCESS(
