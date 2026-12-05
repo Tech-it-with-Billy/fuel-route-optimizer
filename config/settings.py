@@ -28,6 +28,8 @@ SECRET_KEY = 'django-insecure-#1!3tto@2$z3cny@qr%k&-mlp%q9oo-3d5h^mmqv7gxs8gkq1u
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
+LOCATIONIQ_API_KEY = os.getenv('LOCATIONIQ_API_KEY')
+
 ALLOWED_HOSTS = []
 
 
